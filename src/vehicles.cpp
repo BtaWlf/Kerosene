@@ -1415,6 +1415,22 @@ int buildOptions() {
             if (!vnokey::supported()) return util::notify("Unlock needs natives this game build doesn't have");
             vnokey::unlock(v);
             util::notify("Unlocked: no key needed");
+        })
+        .action("Engine Starts", "Clears the immobilizer flags on the vehicle you're in, so its engine fires. "
+                "Doors and locks are left as they are.", [] {
+            Vehicle v = needVehicle();
+            if (!v.valid()) return;
+            if (!vnokey::immobilizer(v, false))
+                return util::notify("Engine start needs natives this game build doesn't have");
+            util::notify("Immobilizer cleared: the engine can start");
+        })
+        .action("Crank Forever", "Sets the immobilizer flags on the vehicle you're in: the starter cranks but the "
+                "engine won't fire, like the haunted car.", [] {
+            Vehicle v = needVehicle();
+            if (!v.valid()) return;
+            if (!vnokey::immobilizer(v, true))
+                return util::notify("Crank forever needs natives this game build doesn't have");
+            util::notify("Immobilizer set: it will crank but not start");
         });
     return id;
 }

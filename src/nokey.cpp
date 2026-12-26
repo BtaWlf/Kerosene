@@ -48,6 +48,14 @@ bool unlock(const Vehicle& v) {
     return true;
 }
 
+bool immobilizer(const Vehicle& v, bool on) {
+    if (!game::exists(v) || !supported()) return false;
+    const BOOL b = on ? TRUE : FALSE;
+    vh::invoke<void>(kImmobilizerA, v, b);
+    vh::invoke<void>(kImmobilizerB, v, b);
+    return true;
+}
+
 void watch(const Vehicle& v) {
     if (!g_on || !game::exists(v)) return;
     g_jobs.erase(std::remove_if(g_jobs.begin(), g_jobs.end(), [&](const Job& j) { return j.v == v; }), g_jobs.end());
