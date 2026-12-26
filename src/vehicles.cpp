@@ -984,8 +984,11 @@ Vehicle needVehicle() {
 void applyFuelLevel() {
     Vehicle v = needVehicle();
     if (!v.valid()) return;
-    if (!vfuel::set(v, g_fuelPct / 100.f))
+    const float pct = std::clamp(g_fuelPct, 0.f, 100.f);  // the native takes 0..1 and rejects the rest
+    if (!vfuel::set(v, pct / 100.f))
         return util::notify("Setting fuel needs a native this game build doesn't have");
+    if (pct != g_fuelPct)
+        return util::notify("Fuel only goes 0-100: set to %.2f%%", double(pct));
     util::notify("Fuel set to %.2f%%", double(g_fuelPct));
 }
 
