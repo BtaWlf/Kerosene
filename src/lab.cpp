@@ -55,6 +55,7 @@
 //   looks [$ped]         Character Looks (looks.cpp): how many looks your model (or $ped's) has, and each look's id
 //   wearlook N [$ped]    look N of your model (or $ped's) on you (or $ped) through looks::wear, then the look read back
 //   vmod [add|remove ITEM]  vehicle parts research (research\paint\NOTES.md): does your car have a mod component, what is in each slot
+//   vflags                 your vehicle's powertrain component (C12): engineFlags, nitrous, fuel tanks, engine-running native
 //                        (read through the game's own functions and through the native); add / remove calls the fit / remove natives
 //   fow HASH [R] [STEP]  Reveal Map research (N/A, research\map\NOTES.md): SET_MINIMAP_FOW_REVEAL_COORDINATE over a square
 //                        of half-size R m (default 300) around you, STEP m apart (default 25), on fog map HASH (0x..., decimal
@@ -728,6 +729,23 @@ void run(const std::vector<std::string>& lines) {
                 util::log("lab: vmod %s %08X -> %016llX %016llX", arg(1).c_str(), item, (unsigned long long)r[0], (unsigned long long)r[1]);
                 WAIT(500);
                 report("after");
+            }
+        } else if (cmd == "vflags") {
+            // vflags: your vehicle's powertrain component (C12) — engineFlags, nitrous, fuel tanks — plus whether the
+            // game says the engine runs. For diffing a car before / during / after an event (the haunted car).
+            const Entity v = Entity(game::vehicle());
+            vmods::Powertrain pt;
+            const bool ok = vmods::powertrain(v, &pt);
+            util::log("lab: vflags vehicle %llX:%llX ecs %08X C12 %llX %s", (unsigned long long)v.a, (unsigned long long)v.b,
+                      pt.ecs, (unsigned long long)pt.comp, ok ? "ok" : "unreadable");
+            if (ok) {
+                util::log("lab: vflags engineFlags %08X (bit2 running, bits6-7 ignition, bit13 immobilizer) nitrous %.2f tanks %u",
+                          pt.engineFlags, double(pt.nitrousLevel), pt.fuelTanks);
+                nativeInit(0xD33613CFE552CF8Aull);  // GET_IS_VEHICLE_ENGINE_RUNNING
+                nativePush64(v.a);
+                nativePush64(v.b);
+                uint64_t* r = nativeCall();
+                util::log("lab: vflags GET_IS_VEHICLE_ENGINE_RUNNING -> %016llX", (unsigned long long)r[0]);
             }
         } else if (cmd == "native") {
             // native 0xID args...: raw native call. me = player ped, veh = your vehicle (2 cells each), $r = the last result, &N = zeroed 256-byte buffer N, -N / 0xN / N = one cell

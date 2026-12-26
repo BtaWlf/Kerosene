@@ -268,6 +268,10 @@ int slotOwners(const Ped& who, uint32_t item, uint32_t slot, SlotOwner* out, int
 // Vehicle mod parts read through the game's own code (vehmods.cpp): research for the lab command `vmod`.
 namespace vmods {
 struct Info { uint64_t entity = 0, vehicle = 0; uint32_t ecs = 0; uint64_t comp = 0, compC1E = 0; };
+// The powertrain component (component 18, "C12"): engineFlags +0x10 (bit 2 running, bits 6-7 ignition, bit 13 the
+// lock immobilizer), nitrous level +0xA4, fuel tank count +0xC4 (VISE ecs-components-1.0.2.1).
+struct Powertrain { uint64_t comp = 0; uint32_t ecs = 0, engineFlags = 0, fuelTanks = 0; float nitrousLevel = 0; };
+bool powertrain(const Entity& veh, Powertrain* out);                 // false off build 1.0.2.1 or without the component
 uint32_t vehicleEcs(const Entity& veh);                         // fresh vehicle ID only, zero if unavailable
 bool inspect(const Entity& veh, Info* out);                       // false off build 1.0.2.1
 bool slot(const Info& info, uint32_t slotHash, uint32_t* out);    // the item fitted in a slot (0: none); false without a mod component

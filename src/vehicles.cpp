@@ -989,11 +989,13 @@ void applyFuelLevel() {
     util::notify("Fuel set to %.2f%%", double(g_fuelPct));
 }
 
-// Fuel & Keys > Engine Health / Set Engine Health: engine health of the vehicle you're in, in percent (0-100 scale).
+// Fuel & Keys > Engine Health / Set Engine Health: engine health of the vehicle you're in, in percent. This build's
+// native takes a normalized 0..1 (VISE vehicle-physics-controls-1.0.2.1: damage = 1 - value on the engine part
+// group), so 100 is stock, 0 is destroyed; below 0 stays destroyed.
 void applyEngineHealth() {
     Vehicle v = needVehicle();
     if (!v.valid()) return;
-    VEHICLE::SET_VEHICLE_ENGINE_HEALTH(v, g_enginePct);
+    VEHICLE::SET_VEHICLE_ENGINE_HEALTH(v, g_enginePct / 100.f);
     util::notify("Engine health set to %.1f%%", double(g_enginePct));
 }
 

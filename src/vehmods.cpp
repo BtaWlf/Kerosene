@@ -20,6 +20,10 @@ constexpr uint64_t kEntityResolveRva = 0x007BA630;  // entity* (const guid16*)
 constexpr uint64_t kVehicleResolveRva = 0x00D35050; // CVehicle* (const guid16*)
 constexpr uint64_t kModCompRva = 0x04E681D0;        // CVehicleModComponent* (uint32 ecs handle), the one VISE reads through
 constexpr uint64_t kModCompC1ERva = 0x04E68150;     // the same component through the ECS accessor
+// CVehiclePowertrainComponent (component 18, "C12"), VISE ecs-components-1.0.2.1.json getter_rvas; +0x10 engineFlags
+// (bit 2 running, bits 6-7 ignition, bit 13 the lock immobilizer), +0xA4 nitrous level, +0xC4 fuel tank count.
+constexpr uint64_t kPowertrainCompRva = 0x050572A0;
+constexpr uint64_t kPowertrainCompAltRva = 0x00A57F00;
 constexpr uint64_t kPartGetRva = 0x01244DC0;        // void (uint32* out, uint32 ecs handle, uint32 slot hash)
 // The game's own "add this item to the car" (0.10.0): (CVehicleModComponent* via the ECS accessor, const item def*, uint32
 // flag, bool). Applying a preset calls it for each new part (0x03815BE0, flag as given, then 1); it has no kit check,
@@ -181,6 +185,22 @@ bool slot(const Info& info, uint32_t slotHash, uint32_t* out) {
     *out = 0;
     if (!check() || !info.ecs || !info.comp) return false;
     return guardedPartGet(info.ecs, slotHash, out);
+}
+
+// The powertrain component (C12) of the vehicle you're in, for the lab's `vflags` (research; read only).
+bool powertrain(const Entity& veh, Powertrain* out) {
+    *out = Powertrain{};
+    if (!check()) return false;
+    out->ecs = vehicleEcs(veh);
+    if (!out->ecs) return false;
+    uint64_t c = guardedComp(kPowertrainCompRva, out->ecs);
+    if (!pointerLike(c)) c = guardedComp(kPowertrainCompAltRva, out->ecs);
+    if (!pointerLike(c)) return false;
+    out->comp = c;
+    peek(c + 0x10, &out->engineFlags, 4);
+    peek(c + 0xA4, &out->nitrousLevel, 4);
+    peek(c + 0xC4, &out->fuelTanks, 4);
+    return true;
 }
 
 // The mod kit the car was made with (CVehicleModComponent +0x2E0, fittedModKitHash: VISE player-swap-and-mods doc).
