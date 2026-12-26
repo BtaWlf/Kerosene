@@ -419,6 +419,8 @@ std::string status(const Vehicle& v);  // "73%", "?" (can't read), "" (no vehicl
 bool set(const Vehicle& v, float fraction);  // every tank = fraction x capacity (0..1)
 bool refuel(const Vehicle& v);
 bool& infinite();                      // Vehicle > Fuel & Keys > Infinite Fuel
+bool& lock();                          // Vehicle > Fuel & Keys > Lock Fuel Level (a floor at the level when switched on)
+void lockCapture();                    // the lock's floor: this tank's level now, or the next vehicle's on the next tick
 void tick(double now);
 }  // namespace vfuel
 // Police Siren (siren.cpp, 0.11.0, from Gamen0ut's #70; Vehicle > Vehicle Modifications): the four parts every police

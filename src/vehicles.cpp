@@ -1442,7 +1442,17 @@ int buildOptions() {
             });
         })
         .toggle("Infinite Fuel", &vfuel::infinite(), "Keeps the tank full in any vehicle you get into. Off: it burns "
-                "fuel again.")
+                "fuel again.", [] { if (vfuel::infinite()) vfuel::lock() = false; })
+        .toggle("Lock Fuel Level", &vfuel::lock(), "Holds the tank at the level it had when switched on: it can't "
+                "burn below it (refilling still works). Doesn't combine with Infinite Fuel.", [] {
+            if (vfuel::lock()) {
+                vfuel::infinite() = false;
+                vfuel::lockCapture();
+                util::notify("Fuel locked at its current level");
+            } else {
+                util::notify("Fuel lock off: it burns fuel again");
+            }
+        })
         .action("Unlock (No Key)", "Unlocks the car you're in and clears its immobilizer, so you can start it "
                 "without the Key Cloner. Any car, any point in the story.", [] {
             Vehicle v = needVehicle();

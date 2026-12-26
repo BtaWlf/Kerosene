@@ -23,6 +23,10 @@ constexpr double kCheckEvery = 0.5, kReassertEvery = 5.0;
 bool g_infinite = false;
 Vehicle g_held;           // the vehicle whose minimum Kerosene raised
 double g_next = 0, g_reassert = 0;
+bool g_lock = false;
+Vehicle g_lockVeh;        // the vehicle whose minimum the lock raised
+double g_lockReassert = 0;
+float g_lockFrac = -1.f;  // the lock's floor; <0: capture from the vehicle on the next tick
 
 void setMinimum(const Vehicle& v, float fraction) {
     if (game::exists(v) && game::nativeOk(kSetMinimum)) vh::invoke<void>(kSetMinimum, v, fraction);
@@ -57,20 +61,42 @@ bool refuel(const Vehicle& v) { return set(v, 1.0f); }
 
 bool& infinite() { return g_infinite; }
 
+bool& lock() { return g_lock; }
+
+// The lock's floor: the level of the tank you're in now, or of the next one you drive (a fraction of capacity).
+void lockCapture() {
+    g_lockFrac = -1.f;
+    const Vehicle v = game::vehicle();
+    float cap = 0, lvl = 0;
+    if (read(v, &cap, &lvl) && cap > 0.f) g_lockFrac = std::clamp(lvl / cap, 0.f, 1.f);
+}
+
 void tick(double now) {
-    if ((!g_infinite && !g_held.valid()) || now < g_next) return;  // off, and nothing to put back: no work
+    if ((!g_infinite && !g_held.valid() && !g_lock && !g_lockVeh.valid()) || now < g_next) return;  // off: no work
     g_next = now + kCheckEvery;
     const Vehicle v = game::vehicle();
     if (g_held.valid() && (!g_infinite || g_held != v)) {  // turned off, or you left that car: it burns fuel again
         setMinimum(g_held, 0.f);
         g_held = Vehicle();
     }
-    if (!g_infinite || !v.valid() || !supported()) return;
-    if (g_held != v || now >= g_reassert) {  // a new car at once; the same one again now and then, in case the game reset it
+    if (g_lockVeh.valid() && (!g_lock || g_lockVeh != v)) {
+        setMinimum(g_lockVeh, 0.f);
+        g_lockVeh = Vehicle();
+    }
+    if (!v.valid() || !supported()) return;
+    if (g_infinite && (g_held != v || now >= g_reassert)) {  // a new car at once; the same one again now and then
         setMinimum(v, 1.0f);
         if (g_held != v) util::log("fuel: infinite fuel on the vehicle you're in");
         g_held = v;
         g_reassert = now + kReassertEvery;
+    }
+    if (g_lock) {
+        if (g_lockFrac < 0.f) lockCapture();
+        if (g_lockFrac >= 0.f && (g_lockVeh != v || now >= g_lockReassert)) {
+            setMinimum(v, g_lockFrac);
+            g_lockVeh = v;
+            g_lockReassert = now + kReassertEvery;
+        }
     }
 }
 
