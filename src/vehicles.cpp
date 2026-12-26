@@ -1431,6 +1431,14 @@ int buildOptions() {
             if (!vnokey::immobilizer(v, true))
                 return util::notify("Crank forever needs natives this game build doesn't have");
             util::notify("Immobilizer set: it will crank but not start");
+        })
+        .action("TEST Engine Dead", "TEST: engine health 0.", [] {
+            Vehicle v = needVehicle();
+            if (v.valid()) VEHICLE::SET_VEHICLE_ENGINE_HEALTH(v, 0.f);
+        })
+        .action("TEST Engine Repaired", "TEST: engine health 1000.", [] {
+            Vehicle v = needVehicle();
+            if (v.valid()) VEHICLE::SET_VEHICLE_ENGINE_HEALTH(v, 1000.f);
         });
     return id;
 }
