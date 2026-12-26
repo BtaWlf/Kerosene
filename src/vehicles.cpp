@@ -62,6 +62,7 @@ bool g_god = false, g_autoRepair = false, g_alwaysClean = false;
 int g_power = 0;       // index into kPower
 int g_topSpeed = 0;    // percent added (MODIFY_VEHICLE_TOP_SPEED)
 float g_fuelPct = 100.f; // Fuel & Keys > Fuel Level: percent of the tank to set on change
+float g_enginePct = 100.f; // Fuel & Keys > Engine Health: percent of stock (100 repaired, below 0 destroyed)
 double g_nextSlow = 0;
 const float kPower[] = {1.0f, 1.5f, 2.0f, 3.0f, 5.0f, 10.0f, 25.0f, 50.0f};
 const char* const kPowerNames[] = {"x1 (stock)", "x1.5", "x2", "x3", "x5", "x10", "x25", "x50"};
@@ -988,6 +989,14 @@ void applyFuelLevel() {
     util::notify("Fuel set to %.2f%%", double(g_fuelPct));
 }
 
+// Fuel & Keys > Engine Health / Set Engine Health: engine health of the vehicle you're in, in percent (0-100 scale).
+void applyEngineHealth() {
+    Vehicle v = needVehicle();
+    if (!v.valid()) return;
+    VEHICLE::SET_VEHICLE_ENGINE_HEALTH(v, g_enginePct);
+    util::notify("Engine health set to %.1f%%", double(g_enginePct));
+}
+
 // Vehicle Modifications > Next / Previous Preset: the presets of the car's current kit, in turn (a plain Lowline's 4 paint
 // and trim presets; a police Lowline's 6 police liveries).
 void cycleVersion(int dir) {
@@ -1458,13 +1467,19 @@ int buildOptions() {
                 return util::notify("Crank forever needs natives this game build doesn't have");
             util::notify("Immobilizer set: it will crank but not start");
         })
-        .action("TEST Engine Dead", "TEST: engine health 0.", [] {
-            Vehicle v = needVehicle();
-            if (v.valid()) VEHICLE::SET_VEHICLE_ENGINE_HEALTH(v, 0.f);
-        })
-        .action("TEST Engine Repaired", "TEST: engine health 1000.", [] {
-            Vehicle v = needVehicle();
-            if (v.valid()) VEHICLE::SET_VEHICLE_ENGINE_HEALTH(v, 1000.f);
+        .real("Engine Health", &g_enginePct, -100.f, 100.f, 0.1f, "%.1f%%",
+              "Engine health of the vehicle you're in as a percent: 100 is repaired, below 0 is destroyed and "
+              "cranks without catching. Applies when you change it.", [] { applyEngineHealth(); })
+        .quietRestore()
+        .action("Set Engine Health", "Type an engine-health percent (-100 to 100) for the vehicle you're in.", [] {
+            ui::textInput(i18n::tr("Engine health percent (-100 to 100):"), util::fmt("%.1f", double(g_enginePct)), [](const std::string& typed) {
+                char* end = nullptr;
+                const float pct = std::strtof(typed.c_str(), &end);
+                if (end == typed.c_str() || *end != '\0' || !std::isfinite(pct))
+                    return util::notify("Give a number from -100 to 100");
+                g_enginePct = std::clamp(std::round(pct * 10.f) / 10.f, -100.f, 100.f);
+                applyEngineHealth();
+            });
         });
     return id;
 }
