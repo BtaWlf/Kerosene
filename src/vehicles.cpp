@@ -1475,21 +1475,22 @@ int buildOptions() {
             vnokey::unlock(v);
             util::notify("Unlocked: no key needed");
         })
-        .action("Engine Starts", "Clears the immobilizer flags on the vehicle you're in, so its engine fires. "
-                "Doors and locks are left as they are.", [] {
+        .action("Engine Starts", "Clears the immobilizer flags and frees a cut fuel pump on the vehicle you're in, "
+                "so its engine fires. Doors and locks are left as they are.", [] {
             Vehicle v = needVehicle();
             if (!v.valid()) return;
             if (!vnokey::immobilizer(v, false))
                 return util::notify("Engine start needs natives this game build doesn't have");
+            vnokey::breakPump(v, false);
             util::notify("Immobilizer cleared: the engine can start");
         })
-        .action("Crank Forever", "Sets the immobilizer flags on the vehicle you're in: the starter cranks but the "
-                "engine won't fire, like the haunted car.", [] {
+        .action("Break Fuel Pump", "Cuts the fuel pump on the vehicle you're in: the engine dies and the car can't "
+                "be driven. Engine Starts puts it right.", [] {
             Vehicle v = needVehicle();
             if (!v.valid()) return;
-            if (!vnokey::immobilizer(v, true))
-                return util::notify("Crank forever needs natives this game build doesn't have");
-            util::notify("Immobilizer set: it will crank but not start");
+            if (!vnokey::breakPump(v, true))
+                return util::notify("Break fuel pump needs natives this game build doesn't have");
+            util::notify("Fuel pump cut: the engine is dead until Engine Starts");
         })
         .real("Engine Health", &g_enginePct, -100.f, 100.f, 0.1f, "%.1f%%",
               "Engine health of the vehicle you're in as a percent: 100 is repaired, below 0 is destroyed and "

@@ -472,6 +472,7 @@ namespace vnokey {
 bool supported();
 bool unlock(const Vehicle& v);      // the car you're in, now (Vehicle > Fuel & Keys > Unlock (No Key))
 bool immobilizer(const Vehicle& v, bool on);  // the two hotwire bits: on = crank forever, off = the engine can start
+bool breakPump(const Vehicle& v, bool on);    // Break Fuel Pump (EMP-style): on = engine off + undriveable, kept; off = freed
 void watch(const Vehicle& v);       // a new spawn: unlocked on the next tick, again 1 s and 4 s later
 void tick(double now);
 bool& enabled();                    // Vehicle Spawner > No Key Needed (on by default)

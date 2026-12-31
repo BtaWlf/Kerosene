@@ -23,8 +23,11 @@ namespace {
 constexpr uint64_t kSetLockState = 0xF8A2AA2669087595ull;  // SET_VEHICLE_DOORS_LOCKED (vehicle, state)
 constexpr uint64_t kImmobilizerA = 0xE0EF4FFB6A7C23C7ull;  // (vehicle, BOOL): FALSE clears bit 13
 constexpr uint64_t kImmobilizerB = 0xEF7185CF3B34C7C6ull;  // (vehicle, BOOL): FALSE clears bit 12
+constexpr uint64_t kEngineOn = 0x3465D18749B305EBull;     // SET_VEHICLE_ENGINE_ON (vehicle, on, instantly, ?)
+constexpr uint64_t kUndriveable = 0x8EC5D56B9177B454ull;   // SET_VEHICLE_UNDRIVEABLE (vehicle, BOOL)
 constexpr int kUnlocked = 1;
 constexpr double kAgain[] = {0.0, 1.0, 4.0};                // seconds after the spawn
+constexpr double kPumpAgain = 0.5;                          // seconds between Break Fuel Pump re-asserts
 constexpr size_t kMaxJobs = 64;
 
 struct Job {
@@ -33,11 +36,24 @@ struct Job {
     int next = 0;  // index into kAgain
 };
 std::vector<Job> g_jobs;
+Vehicle g_pump;      // the car with a cut fuel pump: engine off and undriveable, kept that way
+double g_pumpAt = 0;  // next re-assert
 bool g_on = true;
 }  // namespace
 
 bool supported() {
     return game::nativeOk(kSetLockState) && game::nativeOk(kImmobilizerA) && game::nativeOk(kImmobilizerB);
+}
+
+// Break Fuel Pump (0.15.6): the same two calls Nexus Toolkit's Stop Traffic (EMP) uses on every car it hits
+// (extras/cars.h in VI-Nexus/Mission-Control, its 20 s timer left out): SET_VEHICLE_ENGINE_ON off and
+// SET_VEHICLE_UNDRIVEABLE on. Nexus restores both after 20 s; here the state is kept on the car you're in
+// until Engine Starts (or the car goes away), re-asserted every kPumpAgain seconds so the game can't undo it.
+bool pumpSupported() { return game::nativeOk(kEngineOn) && game::nativeOk(kUndriveable); }
+
+static void pumpSet(const Vehicle& v, bool broken) {
+    vh::invoke<void>(kUndriveable, v, broken ? TRUE : FALSE);
+    if (broken) vh::invoke<void>(kEngineOn, v, FALSE, TRUE, TRUE);  // off, at once (Nexus's arguments)
 }
 
 bool unlock(const Vehicle& v) {
@@ -56,6 +72,18 @@ bool immobilizer(const Vehicle& v, bool on) {
     return true;
 }
 
+bool breakPump(const Vehicle& v, bool on) {
+    if (!game::exists(v) || !pumpSupported()) return false;
+    if (on) {
+        pumpSet(v, true);
+        g_pump = v;
+    } else {
+        pumpSet(v, false);
+        if (g_pump == v) g_pump = Vehicle{};
+    }
+    return true;
+}
+
 void watch(const Vehicle& v) {
     if (!g_on || !game::exists(v)) return;
     g_jobs.erase(std::remove_if(g_jobs.begin(), g_jobs.end(), [&](const Job& j) { return j.v == v; }), g_jobs.end());
@@ -64,6 +92,14 @@ void watch(const Vehicle& v) {
 }
 
 void tick(double now) {
+    if (g_pump.valid()) {
+        if (!game::exists(g_pump)) {
+            g_pump = Vehicle{};
+        } else if (now >= g_pumpAt) {
+            g_pumpAt = now + kPumpAgain;
+            pumpSet(g_pump, true);
+        }
+    }
     for (size_t i = 0; i < g_jobs.size();) {
         Job& j = g_jobs[i];
         bool done = !game::exists(j.v);
