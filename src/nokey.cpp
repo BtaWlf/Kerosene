@@ -99,6 +99,13 @@ void tick(double now) {
         } else if (now >= g_pumpAt) {
             g_pumpAt = now + kPumpAgain;
             vh::invoke<void>(kUndriveable, g_pump, TRUE);  // not pumpSet: ENGINE_ON again would re-crank
+            // While the driver holds the starter (gas or brake) the engine-off is re-asserted, which keeps
+            // it cranking; at idle the one-shot off is enough, and repeating it looped the crank animation.
+            if (game::vehicle() == g_pump &&
+                (PAD::GET_CONTROL_UNBOUND_NORMAL(0, util::joaat("INPUT_VEH_ACCELERATE")) > 0.5f ||
+                 PAD::GET_CONTROL_UNBOUND_NORMAL(0, util::joaat("INPUT_VEH_BRAKE")) > 0.5f || ui::keyDown('W') ||
+                 ui::keyDown('S')))
+                vh::invoke<void>(kEngineOn, g_pump, FALSE, TRUE, TRUE);
         }
     }
     for (size_t i = 0; i < g_jobs.size();) {
