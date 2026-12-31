@@ -1476,17 +1476,18 @@ int buildOptions() {
             vnokey::unlock(v);
             util::notify("Unlocked: no key needed");
         })
-        .action("Engine Starts", "Clears the immobilizer flags and frees a cut fuel pump on the vehicle you're in, "
-                "so its engine fires. Doors and locks are left as they are.", [] {
+        .action("Fix Fuel Pump", "Frees the vehicle you're in from Break Fuel Pump: undriveable and dead engine "
+                "cleared once, nothing kept. Also clears the immobilizer flags so the engine fires. Doors and "
+                "locks are left as they are.", [] {
             Vehicle v = needVehicle();
             if (!v.valid()) return;
             if (!vnokey::immobilizer(v, false))
-                return util::notify("Engine start needs natives this game build doesn't have");
+                return util::notify("Fix fuel pump needs natives this game build doesn't have");
             vnokey::breakPump(v, false);
-            util::notify("Immobilizer cleared: the engine can start");
+            util::notify("Fuel pump fixed: the engine can start");
         })
         .action("Break Fuel Pump", "Cuts the fuel pump on the vehicle you're in: the engine dies and the car can't "
-                "be driven. Engine Starts puts it right.", [] {
+                "be driven. Fix Fuel Pump puts it right.", [] {
             Vehicle v = needVehicle();
             if (!v.valid()) return;
             if (!vnokey::breakPump(v, true))
