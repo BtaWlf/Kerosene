@@ -48,7 +48,8 @@ bool supported() {
 // Break Fuel Pump (0.15.6): the same two calls Nexus Toolkit's Stop Traffic (EMP) uses on every car it hits
 // (extras/cars.h in VI-Nexus/Mission-Control, its 20 s timer left out): SET_VEHICLE_ENGINE_ON off and
 // SET_VEHICLE_UNDRIVEABLE on. Nexus restores both after 20 s; here the state is kept on the car you're in
-// until Engine Starts (or the car goes away), re-asserted every kPumpAgain seconds so the game can't undo it.
+// until Engine Starts (or the car goes away). The engine-off call is made once — every call re-fires the
+// starter — while UNDRIVEABLE is re-asserted every kPumpAgain seconds, the flag the game is prone to clearing.
 bool pumpSupported() { return game::nativeOk(kEngineOn) && game::nativeOk(kUndriveable); }
 
 static void pumpSet(const Vehicle& v, bool broken) {
@@ -97,7 +98,7 @@ void tick(double now) {
             g_pump = Vehicle{};
         } else if (now >= g_pumpAt) {
             g_pumpAt = now + kPumpAgain;
-            pumpSet(g_pump, true);
+            vh::invoke<void>(kUndriveable, g_pump, TRUE);  // not pumpSet: ENGINE_ON again would re-crank
         }
     }
     for (size_t i = 0; i < g_jobs.size();) {
