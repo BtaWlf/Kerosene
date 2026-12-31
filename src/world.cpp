@@ -584,7 +584,8 @@ int buildTime() {
     ui::get(id)
         .list("Slow Motion Preset", &g_speedPreset, names(kSpeedNames), "Game speed presets.", [] { g_speed = kSpeeds[g_speedPreset]; })
         .noSave()  // the game speed and the clock always start as the game has them (Remember Options)
-        .real("Game Speed", &g_speed, 0.1f, 1.0f, 0.05f, "%.2fx", "Fine control of game speed (MISC::SET_TIME_SCALE, held every frame).")
+        .real("Game Speed", &g_speed, 0.01f, 4.0f, 0.05f, "%.2fx",
+              "Fine control of game speed (MISC::SET_TIME_SCALE, held every frame). Above 1.0x is experimental.")
         .noSave()
         .list("Freeze Time In Menu", &g_menuSpeed, names(kMenuSpeedNames),
               "Game speed while the menu is open: Off leaves Game Speed alone, 0.01x is the slowest the game allows. "
