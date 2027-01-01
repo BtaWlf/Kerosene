@@ -308,6 +308,7 @@ int g_menuSpeed = 0;
 const float kMenuSpeeds[] = {1.0f, 0.01f, 0.1f, 0.25f, 0.5f, 1.0f};
 const char* const kMenuSpeedNames[] = {"Off", "0.01x", "0.1x", "0.25x", "0.5x", "1.0x (normal)"};
 bool g_slowed = false;  // SET_TIME_SCALE is being held away from 1.0 (slow motion or the menu freeze)
+float g_heldScale = 1.0f;  // the scale believed to be in effect now: ours, or the game's own slow-mo/cutscene
 int g_hour = 12, g_minute = 0;
 bool g_clockFrozen = false;
 // Match PC Clock and Faster Clock (0.15.5; pc_clock.h has the rules).
@@ -477,7 +478,7 @@ void reset() {
     suppressTraffic(false);  // Turn Everything Off, Reset and Unload
     if (g_noCops) { g_noCops = false; PED::SET_CREATE_RANDOM_COPS(TRUE); }
     if (g_gravity != 0) { g_gravity = 0; MISC::SET_GRAVITY_LEVEL(0); }
-    if (g_slowed || std::fabs(g_speed - 1.f) > 0.001f) { g_speed = 1.f; MISC::SET_TIME_SCALE(1.0f); g_slowed = false; }
+    if (g_slowed || std::fabs(g_speed - 1.f) > 0.001f) { g_speed = 1.f; MISC::SET_TIME_SCALE(1.0f); g_slowed = false; g_heldScale = 1.f; }
     clockBack();
     weather::reset();
     restricted::off();
@@ -572,6 +573,7 @@ void labArea(float r, uint32_t flags) {
 void unloadNow() {
     MISC::SET_TIME_SCALE(1.0f);
     g_slowed = false;
+    g_heldScale = 1.f;
     clockBack();
     weather::unloadNow();
 }
@@ -658,10 +660,21 @@ void tick(double now) {
     if (g_failSkip) failSkipTick(me, now);
     if (g_sceneSkip) sceneSkipTick(now);
     // Every frame. SET_TIME_SCALE is held while slowed (as ViceMenu does) and set back to 1.0 once. While the menu is
-    // open, Freeze Time In Menu takes over the game speed.
+    // open, Freeze Time In Menu takes over the game speed. The game's own slow-mo and cutscenes are left alone:
+    // when the scale isn't what was last in effect, somebody else moved it, so Kerosene yields until it's back.
     const float scale = ui::isOpen() && g_menuSpeed > 0 ? kMenuSpeeds[g_menuSpeed] : g_speed;
-    if (std::fabs(scale - 1.f) > 0.001f) { MISC::SET_TIME_SCALE(scale); g_slowed = true; }
-    else if (g_slowed) { MISC::SET_TIME_SCALE(1.0f); g_slowed = false; }
+    const float cur = _UNNAMED::VI_GET_SCRIPT_TIME_SCALE();
+    if (std::fabs(cur - g_heldScale) > 0.01f) {
+        g_heldScale = cur;
+    } else if (std::fabs(scale - 1.f) > 0.001f) {
+        MISC::SET_TIME_SCALE(scale);
+        g_heldScale = scale;
+        g_slowed = true;
+    } else if (g_slowed) {
+        MISC::SET_TIME_SCALE(1.0f);
+        g_heldScale = 1.0f;
+        g_slowed = false;
+    }
     clockTick(now);
 
     if (g_traffic != 4) {
