@@ -939,7 +939,10 @@ void addItems(int menu) {
               "first time snow settles).", [] {
             if (g_fallenState == 0 && g_groundNow <= 0) return i18n::tr("Not looked for yet");
             fallenReady();
-            if (g_fallenState == 1) return i18n::tr(g_fallenChanged ? "Found: snow cover on" : "Found");
+            if (g_fallenState == 1) {
+                if (snowfx::enabled()) return i18n::tr("Found: cover drawn by Snowfall FX");
+                return i18n::tr(g_fallenChanged ? "Found: snow cover on" : "Found");
+            }
             if (g_fallenState < 0) return snowOk() ? i18n::tr("Not found: winter season used") : i18n::tr("1.0.2.1 only");
             return i18n::tr("Not made yet");
         });
