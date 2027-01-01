@@ -27,6 +27,7 @@
 #include "undo.h"
 #include "version.h"
 #include "weather_hold.h"
+#include "snowfx.h"
 #include <algorithm>
 
 namespace weather {
@@ -66,15 +67,15 @@ constexpr bool kGroundBuiltIn = false;
 
 // Snow: the weather it sits on (it needs one that precipitates), the hail module's strength, the wind, the snow level
 // without Snow on the Ground (0.12.1's), and how much lies on the ground with it (kGround, below: Follow the Snow).
-struct SnowLevel { const char* name; const char* weather; float hail; float wind; float level; int ground; };
+struct SnowLevel { const char* name; const char* weather; const char* weatherFx; float hail; float wind; float level; int ground; };
 const SnowLevel kSnowLevels[] = {
-    {"Off", nullptr, 0.f, -1.f, -0.01f, 0},
-    {"Flurries", "am_drizzle", 0.6f, -1.f, 0.4f, 1},
-    {"Light", "am_drizzle", 1.0f, -1.f, 0.6f, 2},
-    {"Medium", "am_rain", 1.0f, -1.f, 0.8f, 2},
-    {"Heavy", "am_heavyrain", 1.0f, -1.f, 1.0f, 3},
-    {"Blizzard", "am_heavyrain", 1.0f, 12.f, 1.0f, 3},
-    {"Whiteout", "am_heavyrain", 1.0f, 12.f, 1.0f, 4},  // 0.13.0, lab builds: the most of everything (last: left out)
+    {"Off", nullptr, nullptr, 0.f, -1.f, -0.01f, 0},
+    {"Flurries", "am_drizzle", "am_overcast", 0.6f, -1.f, 0.4f, 1},
+    {"Light", "am_drizzle", "am_overcast", 1.0f, -1.f, 0.6f, 2},
+    {"Medium", "am_rain", "am_overcast", 1.0f, -1.f, 0.8f, 2},
+    {"Heavy", "am_heavyrain", "am_overcast", 1.0f, -1.f, 1.0f, 3},
+    {"Blizzard", "am_heavyrain", "am_overcast", 1.0f, 12.f, 1.0f, 3},
+    {"Whiteout", "am_heavyrain", "am_overcast", 1.0f, 12.f, 1.0f, 4},  // 0.13.0, lab builds: the most of everything (last: left out)
 };
 const int kSnowCount = int(sizeof kSnowLevels / sizeof kSnowLevels[0]) - (kGroundBuiltIn ? 0 : 1);
 
@@ -83,6 +84,8 @@ int g_sel = 0;            // the Weather list's position
 int g_cur = -1;           // kTypes index in force (any group), -1: the game's own
 int g_rain = 0, g_wind = 0, g_snow = 0;  // g_snow: the snow level in force (0 off)
 int g_snowSel = 0;        // the Snow list's position
+bool g_fx = false;                          // Snowfall FX: drawn snow (lab; its own D3D12 pass)
+float g_fxFalling = 0.8f, g_fxGround = 1.0f; // its amounts with Snow off
 int g_beforeSnow = -1;    // the weather before Snow took over
 bool g_keep = false;      // Keep This Weather
 // Random Weather (0.15.5): one of these every few minutes, the everyday ones of the main list (no hurricane or sandstorm).
@@ -597,8 +600,8 @@ void groundUpdate() {
     g_groundNow = g;
     g_levelTarget = kGround[g].level;
     if (g <= 0 && g_levelNow >= 0.f) { g_levelNow = -0.01f; setSnowLevel(-0.01f); }
-    fallenApply(g);
-    const bool hold = g > 0 && g_fallenState == -1;
+    fallenApply(snowfx::enabled() ? 0 : g);  // the FX draws its own cover; the game's stays off
+    const bool hold = g > 0 && g_fallenState == -1 && !snowfx::enabled();
     if (hold != g_winterHeld) {
         g_winterHeld = hold;
         weatherfix::holdSeason(hold ? 0 : -1);
@@ -623,9 +626,11 @@ void snowOn(int level) {
     if (!g_snow) g_beforeSnow = g_cur;
     if (g_rain) g_rain = 0;  // one script modifier: the snow's
     g_snow = g_snowSel = level;
-    const int w = indexOf(s.weather);
+    const bool fx = snowfx::enabled();
+    const int w = indexOf(fx ? s.weatherFx : s.weather);
     if (w >= 0 && g_cur != w) apply(w);
-    tcSet("w_mod_misc_hail", s.hail);
+    if (fx) tcClear();  // no hail pellets: the flakes are drawn
+    else tcSet("w_mod_misc_hail", s.hail);
     groundUpdate();
     if (!snowOk()) util::log("weather: snow without the snow level (not 1.0.2.1)");
     if (s.wind >= 0.f) { g_wind = 5; MISC::SET_WIND_SPEED(s.wind); }
@@ -836,6 +841,7 @@ void shutdown() {
     }
     g_fallenChanged = false;
     if (g_snowState > 0 && g_snowLevel && g_levelNow >= 0.f) *g_snowLevel = -0.01f;
+    snowfx::shutdown();
 }
 
 void addItems(int menu) {
@@ -909,6 +915,18 @@ void addItems(int menu) {
               [] { groundUpdate(); })
         .exp()
         .markNew("0.13.0")
+        .toggle("Snowfall FX", &g_fx,
+                "Drawn snowflakes and ground cover of its own (a graphics hook, lab builds): real flakes instead of "
+                "hail pellets, snow on surfaces the game can't do. The Snow row still sets how much.",
+                [] {
+                    if (!snowfx::setEnabled(g_fx)) g_fx = snowfx::enabled();
+                    if (g_snow) snowOn(g_snow); else groundUpdate();
+                })
+        .exp()
+        .real("Snowfall FX Flakes", &g_fxFalling, 0.1f, 1.0f, 0.05f, "%.2f",
+              "How much snow falls with Snowfall FX on and Snow off.", [] {})
+        .real("Snowfall FX Cover", &g_fxGround, 0.0f, 1.0f, 0.05f, "%.2f",
+              "How much lies on the ground with Snowfall FX on and Snow off.", [] {})
         .action("Snow Day", "Heavy snow, straight away, deep on the ground.", [] { snowOn(4); })
         .exp()
         .action("White Christmas", "A blanket of snow on everything to the horizon under light flurries.", [] {
@@ -950,7 +968,7 @@ void tick(double now) {
     }
     if (g_groundNow > 0 && now >= g_groundCheck) {
         g_groundCheck = now + 3.0;
-        if (g_fallenState == 1) fallenApply(g_groundNow);           // kept (a load can put the game's type back)
+        if (g_fallenState == 1) fallenApply(snowfx::enabled() ? 0 : g_groundNow);  // kept (a load can put the game's type back)
         if (snowOk() && *g_snowLevel != g_levelNow) *g_snowLevel = g_levelNow;
         if (g_winterHeld) weatherfix::holdSeason(0);                // a loaded save put another season back
     }
@@ -965,6 +983,10 @@ void tick(double now) {
     }
     if (g_random) drawWeather(now);
     holdTick(now);
+    // Snowfall FX: the Snow row's amounts, or its own sliders with Snow off. tick installs and removes the hooks.
+    snowfx::setAmounts(g_snow ? kSnowLevels[g_snow].hail : g_fxFalling,
+                       g_groundNow > 0 ? kGround[g_groundNow].level : (g_snow ? 0.f : g_fxGround));
+    snowfx::tick(now);
     if (g_cur < 0 || !g_keep || now < g_check) return;
     const uint32_t prev = MISC::GET_PREV_WEATHER_TYPE_HASH_NAME(), next = MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME();
     if (!g_seen && prev == next && next) g_seen = next;
