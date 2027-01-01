@@ -1025,20 +1025,28 @@ bool install(Log output) noexcept {
             safetyhook::InlineHook::StartDisabled);
         if (!g_hooks[created]) break;
     }
-    bool enabled = created == g_methods.size();
-    for (std::size_t i = 0; enabled && i < g_hooks.size(); ++i)
-        enabled = g_hooks[i].enable().has_value();
     // The originals are the trampolines: called directly, with no SafetyHook bookkeeping per call.
-    if (enabled) {
+    // They are fetched before any hook is enabled: a detour that fires in between would call a null.
+    if (created == g_methods.size()) {
         g_create_rtv = g_hooks[0].original<CreateRtvFn>();
         g_set_targets = g_hooks[1].original<SetTargetsFn>();
         g_barrier = g_hooks[2].original<BarrierFn>();
         g_reset = g_hooks[3].original<ResetFn>();
         g_execute = g_hooks[4].original<ExecuteFn>();
+    }
+    bool enabled = created == g_methods.size() && g_create_rtv && g_set_targets && g_barrier && g_reset && g_execute;
+    for (std::size_t i = 0; enabled && i < g_hooks.size(); ++i)
+        enabled = g_hooks[i].enable().has_value();
+    if (enabled) {
         g_installed = true;
         return true;
     }
     log("Snow hooks failed to install.");
+    g_create_rtv = nullptr;
+    g_set_targets = nullptr;
+    g_barrier = nullptr;
+    g_reset = nullptr;
+    g_execute = nullptr;
     for (auto& hook : g_hooks) hook.reset();
     g_methods = {};
     return false;
